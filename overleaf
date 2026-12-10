@@ -1,0 +1,438 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tikz}
+\graphicspath{{./}{figures/}}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+% ---------------------------------------------------------------
+% Red marker for every item you still need to fill in.
+% Delete all \todo{...} before submitting.
+\newcommand{\todo}[1]{\textcolor{red}{\textit{[#1]}}}
+
+% ---------------------------------------------------------------
+% Numbers exported by the notebook (overleaf_export/results_macros.tex).
+\IfFileExists{results_macros.tex}{\input{results_macros.tex}}{}
+% Defaults used only if results_macros.tex did not define them.
+\providecommand{\permN}{100}
+\providecommand{\permAccRF}{0.169}
+\providecommand{\permMeanRF}{0.167}
+\providecommand{\permPRF}{0.484}
+\providecommand{\permAccLR}{0.155}
+\providecommand{\permMeanLR}{0.169}
+\providecommand{\permPLR}{1.000}
+
+% Draws the image if the file exists; otherwise a red box instead of a compile error.
+\newcommand{\safeimg}[2]{\IfFileExists{#2}{\includegraphics[width=#1]{#2}}{\IfFileExists{figures/#2}{\includegraphics[width=#1]{#2}}{\fbox{\parbox{0.9\linewidth}{\centering\textcolor{red}{missing image: \texttt{\detokenize{#2}}}}}}}}
+
+\newcommand{\safeinput}[1]{\IfFileExists{#1}{\input{#1}}{\todo{missing file #1}}}
+
+% Lets the 3rd and 4th authors wrap to a new centered row
+\makeatletter
+\def\linebreakand{%
+  \end{@IEEEauthorhalign}
+  \hfill\mbox{}\par
+  \vspace{1.2em}% gap between the two author rows
+  \mbox{}\hfill\begin{@IEEEauthorhalign}
+}
+\makeatother
+
+\begin{document}
+
+\title{Predicting Philippine Ube Harvest Season for Market Export\\
+{\footnotesize \textsuperscript{*}Final Paper in Machine Learning, 1st Semester, AY 2026--2027.}}
+
+\author{
+\IEEEauthorblockN{1\textsuperscript{st} Johan De Los Reyes}
+\IEEEauthorblockA{\textit{Project and Documentation Lead} \\
+Brgy. San Benito, Lipa City, Batangas \\
+johandelosreyes73@gmail.com}
+\and
+\IEEEauthorblockN{2\textsuperscript{nd} Thristan Mercado}
+\IEEEauthorblockA{\textit{Data Engineer} \\
+Brgy. Sabang, Lipa City, Batangas \\
+thristanmercado@gmail.com}
+\linebreakand
+\IEEEauthorblockN{3\textsuperscript{rd} Zeus Estrellanes}
+\IEEEauthorblockA{\textit{Machine Learning Engineer} \\
+Brgy. San Isidro, Lipa City, Batangas \\
+estrellanezeus21@gmail.com}
+\and
+\IEEEauthorblockN{4\textsuperscript{th} Mark Jedd Reginio}
+\IEEEauthorblockA{\textit{Analyst} \\
+Brgy. Tangob, Lipa City, Batangas \\
+reginiomarkjedd@gmail.com}
+}
+
+\maketitle
+
+% Abstract: 150-250 words, no symbols, special characters, footnotes, or math.
+\begin{abstract}
+Knowing when Philippine ube will be harvested is important for planning processing capacity, shipping, and export pricing. This study tests whether the harvest month can be predicted from agronomic, climatic, and export related records. Using a public Kaggle dataset of 3,200 ube harvest and export transactions from seven regions between 2020 and 2026, with six harvest months from October to March as classes, we followed a ten stage machine learning life cycle: problem formulation, data acquisition, cleaning, exploratory analysis, feature ranking, model training, tuning, evaluation, deployment planning, and monitoring planning. Logistic Regression and Random Forest were compared against a majority class baseline using stratified ten fold cross validation and an 80 to 20 hold out split with grid search tuning. Under cross validation, Random Forest reached 16.9 percent accuracy and Logistic Regression 15.5 percent, against a baseline of 18.1 percent and random chance of 16.7 percent. On the hold out test set, tuned Random Forest reached 16.6 percent accuracy, still below the majority class rate. Permutation tests showed that neither model differed from chance, and no feature showed a significant association with the harvest month. We conclude that the recorded variables do not contain enough information to predict harvest season, and we recommend collecting planting dates, monthly regional weather, and verified harvest records before any deployment.
+\end{abstract}
+
+\begin{IEEEkeywords}
+ube, harvest season prediction, agricultural export, Random Forest, Logistic Regression, cross-validation, Philippines
+\end{IEEEkeywords}
+
+%==========================================================
+\section{Introduction}\label{sec:intro}
+The Philippines is a major source of ube, which is exported as powder, flakes, paste, and frozen puree. Exporters need to know the harvest window in advance because it determines when raw roots arrive, how much processing capacity is needed, and when shipments can leave. This study treats harvest season prediction as a multi-class classification task with six classes (the harvest months October to March) and reports the results honestly, including the case where the models do not outperform a baseline. The rest of this section states the problem, the objectives, and the scope of the study.
+
+\subsection{Problem Statement}
+Harvest timing is influenced by planting date, rainfall, soil moisture, temperature, and typhoon disruption, yet exporters usually plan procurement and shipping with little advance notice of the harvest month. A late or misjudged estimate leads to idle processing lines, delayed shipments, and unstable export pricing. Machine learning is a reasonable approach because harvest timing depends on several interacting agronomic and climatic variables that are hard to combine by hand, and the multi-class task here is to predict \verb|Harvest_Month| (October, November, December, January, February, or March) from the recorded conditions of a transaction.
+
+Most existing agricultural machine learning work targets crop yield rather than harvest timing. Among the studies reviewed in Section~\ref{sec:related}, most predict crop yield \cite{sharma,rale,badshah}, and the one that addresses harvest timing is designed for a hydroponic system \cite{hydro}; none predicts the harvest month of a field crop such as ube from export transaction records. This study applies a standard supervised pipeline to that gap and adds a chance-level baseline and a permutation test so that a positive result can be told apart from noise.
+
+\subsection{Objectives of the Study}
+The general goal of this study is to design, develop, and evaluate machine learning models that predict the harvest month of Philippine ube from agronomic, climatic, and export-related records. Specifically, the study aims to:
+\begin{enumerate}
+    \item collect the ube harvest and export dataset, clean it, and examine it through exploratory data analysis (EDA);
+    \item perform feature engineering and selection through column selection, encoding, imputation, scaling, and feature ranking;
+    \item train and tune Logistic Regression and Random Forest models using grid search;
+    \item evaluate the models using accuracy, AUC, F1, precision, recall, and MCC with stratified cross-validation and an 80/20 hold-out split; and
+    \item compare the models against a majority-class baseline and random chance to identify the optimal solution, if any.
+\end{enumerate}
+
+\subsection{Scope}
+The study uses one public dataset (\verb|ph_ube_harvest_export_dataset_2026.csv|) of 3,200 transactions from seven origin regions covering 2020 to 2026. It covers six harvest-month classes, two model families (Logistic Regression and Random Forest), and local tools (Orange and a Python notebook). It does not include external weather data, satellite data, or field surveys, and the model is not deployed in production; only a deployment and maintenance plan is proposed.
+
+%==========================================================
+\section{Related Work}\label{sec:related}
+Five peer-reviewed IEEE papers related to crop prediction, harvest timing, and machine learning model selection are reviewed below.
+
+\subsection{Predicting Agriculture Yields Based on Machine Learning Using Regression and Deep Learning}
+Sharma et al.\ \cite{sharma} estimated crop yield with decision tree, Random Forest, and XGBoost regression, and with convolutional and long short-term memory networks, using climate, area-wise output, and rainfall data. Random Forest and the convolutional network performed better than the other methods they compared. This connects to our study because it supports Random Forest as a candidate model and rainfall and temperature as candidate features, but it predicts a numeric yield, whereas we predict a categorical harvest month.
+
+\subsection{Prediction of Crop Cultivation}
+Rale et al.\ \cite{rale} built a prediction model for crop production and compared several linear and non-linear regressors using 5-fold cross-validation. Their cross-validated comparison of models is the same evaluation idea we follow, with stratified 10-fold cross-validation added because our target has six classes.
+
+\subsection{Crop Classification and Yield Prediction Using Robust Machine Learning Models for Agricultural Sustainability}
+Badshah et al.\ \cite{badshah} compared classification models, including Logistic Regression, Random Forest, Decision Tree, K-Nearest Neighbour, and Support Vector Machine, and handled data gaps with Multivariate Imputation by Chained Equations. The same two model families we use appear in their classification comparison, which supports our choice of Logistic Regression and Random Forest for a multi-class target.
+
+\subsection{A Harvesting Identification for Smart Hydroponics Agricultural System Design Using Agro Machine Learning Model}
+The study in \cite{hydro} introduced a machine learning system that calculates the planting period, the fertilizer application period, and the harvest period of a crop and advises farmers accordingly. It is the closest to our goal of predicting harvest timing, but it is built for a hydroponic system, while ube is a field crop whose timing depends on weather and planting date.
+
+\subsection{Predicting University Student Graduation Using Academic Performance and Machine Learning: A Systematic Literature Review}
+Pelima et al.\ \cite{ieee5} analyzed 70 articles from 2018 to 2023 and found that support vector machines and Random Forests are among the most widely used algorithms for predicting student outcomes. It supports including Random Forest as a candidate model in our study, but it concerns student records rather than crops, so it informs our choice of algorithm and not our choice of features.
+
+%==========================================================
+\section{Methodology}\label{sec:method}
+The study follows a supervised machine learning workflow. The dataset was first examined and cleaned, then the target and input features were defined, and preprocessing (imputation, encoding, scaling) was fitted inside each training fold to prevent leakage. Logistic Regression and Random Forest were trained and tuned, compared against a majority-class baseline, and evaluated using stratified 10-fold cross-validation and an 80/20 hold-out split. A permutation test checked whether any result differed from chance, and the findings were used to write a deployment and maintenance plan.
+
+The workflow was first built in Orange (Fig.~\ref{fig:orange}) and then replicated in a Python notebook (scikit-learn) with a fixed random seed of 42 so that every number in this paper can be reproduced. The Orange workflow contains the Random Forest model only. Logistic Regression, the 80/20 hold-out split, grid search, and the permutation test were added in the notebook.
+
+%==========================================================
+\section{Dataset and Methodology}\label{sec:data}
+\subsection{Source of Dataset}
+The study uses \verb|ph_ube_harvest_export_dataset_2026.csv|, obtained from the Kaggle dataset ``Purple Yam Harvest and Export'' \cite{kaggle}. It has 3,200 records and 18 columns, covering 2020 to 2026, seven origin regions, seven export destinations, and four product forms. The target variable is \verb|Harvest_Month| with six classes: November (579), January (553), October (526), March (526), February (520), and December (496), so the classes are nearly balanced. There are no missing values and no duplicate rows.
+
+\subsection{Dataset License}
+The dataset was obtained from Kaggle \cite{kaggle} and was used for non-commercial academic research only, with attribution to the uploader.
+
+\subsection{Data Dictionary}
+Table~\ref{tab:dict} defines the variables used in the study.
+
+\begin{table*}[!t]
+\caption{Data dictionary of the ube harvest and export dataset}
+\begin{center}
+\footnotesize
+\begin{tabular}{p{5.4cm}p{1.9cm}p{6.4cm}p{1.9cm}}
+\toprule
+\textbf{Variable} & \textbf{Type} & \textbf{Description} & \textbf{Role} \\
+\midrule
+Harvest\_Month & Categorical & Month of harvest (6 classes) & Target \\
+Transaction\_ID & Identifier & Record identifier & Dropped \\
+Origin\_Region & Categorical & Region of origin (7) & Feature \\
+Export\_Destination & Categorical & Export destination (7) & Feature \\
+Product\_Form & Categorical & Powder, flakes, paste, or puree & Feature \\
+Typhoon\_Disruption\_Event & Categorical & Typhoon disruption flag & Feature \\
+Source\_Verification\_Framework & Categorical & Source verification type & Feature \\
+Avg\_Monthly\_Rainfall\_mm & Numeric & Average monthly rainfall (mm) & Feature \\
+Avg\_Temperature\_C & Numeric & Average temperature ($^\circ$C) & Feature \\
+Soil\_Moisture\_Pct & Numeric & Soil moisture (\%) & Feature \\
+Fertilizer\_Application\_Rate\_kg\_ha & Numeric & Fertilizer rate (kg/ha) & Feature \\
+Days\_Since\_Planting\_DSP & Numeric & Days since planting & Feature \\
+Fresh\_Yield\_MT\_ha & Numeric & Fresh yield per hectare (MT/ha) & Feature \\
+Export\_Price\_USD\_per\_MT & Numeric & Export price (USD per MT) & Feature \\
+Harvest\_Year & Numeric & Year of harvest & Feature \\
+Gov\_Subsidy\_Allocation\_PHP\_ha & Numeric & Government subsidy per hectare (PHP) & Feature \\
+Raw\_to\_Processed\_Conversion\_Ratio & Numeric & Known only after processing & Ignored \\
+Processed\_Export\_Volume\_MT & Numeric & Known only after processing & Ignored \\
+\bottomrule
+\end{tabular}
+\label{tab:dict}
+\end{center}
+\end{table*}
+
+\subsection{Machine Learning Lifecycle Overview}
+The study followed the ten-stage machine learning life cycle shown in Fig.~\ref{fig:lifecycle}. Stages 1 to 2 (problem formulation and data acquisition) are covered in Sections~\ref{sec:intro} and~\ref{sec:data}, stages 3 to 5 (cleaning, EDA, feature engineering and selection) in Section~\ref{sec:prep}, stages 6 to 8 (training, tuning, evaluation) in Sections~\ref{sec:model} and~\ref{sec:results}, and stages 9 to 10 (deployment and monitoring) in Section~\ref{sec:deploy}.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=1pt, minimum width=1.45cm, minimum height=0.85cm, align=center, font=\tiny},
+  >=stealth]
+  \node[box] (n1) at (0,0) {1. Problem\\formulation};
+  \node[box] (n2) at (1.65,0) {2. Data\\acquisition};
+  \node[box] (n3) at (3.3,0) {3. Data\\cleaning};
+  \node[box] (n4) at (4.95,0) {4. EDA};
+  \node[box] (n5) at (6.6,0) {5. Feature eng.\\and selection};
+  \node[box] (n6) at (6.6,-1.3) {6. Model\\training};
+  \node[box] (n7) at (4.95,-1.3) {7. Hyperparameter\\tuning};
+  \node[box] (n8) at (3.3,-1.3) {8. Model\\evaluation};
+  \node[box] (n9) at (1.65,-1.3) {9. Deployment};
+  \node[box] (n10) at (0,-1.3) {10. Monitoring\\and retraining};
+  \draw[->] (n1)--(n2);
+  \draw[->] (n2)--(n3);
+  \draw[->] (n3)--(n4);
+  \draw[->] (n4)--(n5);
+  \draw[->] (n5)--(n6);
+  \draw[->] (n6)--(n7);
+  \draw[->] (n7)--(n8);
+  \draw[->] (n8)--(n9);
+  \draw[->] (n9)--(n10);
+\end{tikzpicture}
+\caption{Ten-stage machine learning life cycle followed in this study. The top row runs from problem formulation through feature engineering and selection, and the bottom row continues from model training through deployment and monitoring, with each stage feeding the next.}
+\label{fig:lifecycle}
+\end{figure}
+
+%==========================================================
+\section{Data Preprocessing and Exploratory Data Analysis}\label{sec:prep}
+\subsection{Data Cleaning Steps}
+The dataset has no missing values and no duplicate rows, so no records were removed. \verb|Harvest_Month| is the target and \verb|Transaction_ID| is kept only as an identifier. \verb|Raw_to_Processed_Conversion_Ratio| and \verb|Processed_Export_Volume_MT| are set to ``ignored'' because they are derived after processing and would not be known when a harvest month must be forecast. This leaves 14 features: 9 numeric and 5 categorical.
+
+\subsection{Feature Engineering and Transformation}
+Numeric features are mean-imputed and standardized (zero mean, unit variance). Categorical features are mode-imputed and one-hot encoded, with unseen categories ignored at prediction time. Although the data contain no missing values, the imputers are kept in the pipeline so the same code works on future records. All preprocessing is fitted inside each cross-validation training fold to prevent leakage. No new features were created; features were selected by ranking, described below.
+
+Features were ranked by information gain (mutual information with the target), with the ANOVA $F$-test added for numeric features (Table~\ref{tab:rank}). Information gain is below 0.03 for every feature. Average monthly rainfall ranks first (0.0221) with the lowest $p$-value (0.081), but it does not reach significance at $\alpha = 0.05$, and no other feature comes close. Three features score zero or near zero: \verb|Harvest_Year|, \verb|Fresh_Yield_MT_ha|, and \verb|Source_Verification_Framework|.
+
+\begin{table}[htbp]
+\caption{Feature ranking against Harvest\_Month (top 7 of 14)}
+\begin{center}
+\footnotesize
+\begin{tabular}{lccc}
+\toprule
+\textbf{Feature} & \textbf{Info.\ gain} & \textbf{ANOVA $F$} & \textbf{$p$} \\
+\midrule
+Avg\_Monthly\_Rainfall\_mm & 0.0221 & 1.966 & 0.081 \\
+Fertilizer\_Application\_Rate\_kg\_ha & 0.0089 & 0.357 & 0.878 \\
+Soil\_Moisture\_Pct & 0.0069 & 0.689 & 0.632 \\
+Export\_Price\_USD\_per\_MT & 0.0046 & 1.629 & 0.149 \\
+Export\_Destination & 0.0040 & -- & -- \\
+Avg\_Temperature\_C & 0.0040 & 1.250 & 0.283 \\
+Days\_Since\_Planting\_DSP & 0.0034 & 1.235 & 0.290 \\
+\bottomrule
+\end{tabular}
+\label{tab:rank}
+\end{center}
+\end{table}
+
+\subsection{Visualizations and Statistical Interpretations}
+The full Orange workflow is shown in Fig.~\ref{fig:orange}. File feeds a Scatter Plot (EDA) and Select Columns. Select Columns feeds Rank (feature ranking), Preprocess, Random Forest, Test and Score, and Predictions. Preprocess feeds the Random Forest preprocessor input, and the Random Forest learner feeds Test and Score. Test and Score feeds a Confusion Matrix, and the trained Random Forest model goes to Save Model and Predictions. The workflow was replicated in Python.
+
+\begin{figure*}[!t]
+\centering
+\safeimg{0.85\textwidth}{Screenshot 2026-11-21 104518.png}
+\caption{Complete machine learning pipeline in the Orange app. The File widget loads the dataset and feeds a Scatter Plot for exploration and a Select Columns widget that sets the target and features. Select Columns feeds Rank for feature ranking, Preprocess, Random Forest, Test and Score, and Predictions. Test and Score feeds a Confusion Matrix, and the trained Random Forest model is saved with Save Model.}
+\label{fig:orange}
+\end{figure*}
+
+The class distribution (Fig.~\ref{fig:classdist}) is nearly balanced, so no resampling was needed and accuracy remains a fair metric. Fig.~\ref{fig:scatter} plots days since planting against origin region, colored by harvest month. The six colors are thoroughly mixed within every region and across the full range of planting duration, so there is no visible grouping of harvest months. This agrees with the feature ranking and set the expectation that the models would struggle.
+
+\begin{figure}[!t]
+\centering
+\safeimg{\columnwidth}{fig_classdist.png}
+\caption{Number of records per harvest month. The six classes are nearly balanced, ranging from 496 (December) to 579 (November).}
+\label{fig:classdist}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\safeimg{\columnwidth}{fig_scatter.png}
+\caption{Days since planting (horizontal axis) by origin region (vertical axis), with each point colored by harvest month. The six colors overlap within every region and across the whole range of planting duration, so no region or planting duration separates the harvest months.}
+\label{fig:scatter}
+\end{figure}
+
+%==========================================================
+\section{Modeling and Hyperparameter Tuning}\label{sec:model}
+\subsection{Selected Algorithms}
+Two algorithms were implemented. \textbf{Logistic Regression} (multinomial) is a simple, interpretable linear baseline model suited to a multi-class target with one-hot and standardized inputs. \textbf{Random Forest} \cite{breiman} builds many decision trees on bootstrapped samples and combines their votes, so it can capture non-linear relationships and interactions among mixed numeric and categorical features. A majority-class (``Constant'') classifier is added as a reference baseline.
+
+\subsection{Data Splitting and Cross-Validation}
+The data were split with a stratified 80/20 train-test split (Table~\ref{tab:split}; random seed 42), so every harvest month keeps its share in both sets. Grid search used stratified 10-fold cross-validation on the 80\% training set only, and the test set was used once, for final scoring. The 10-fold cross-validation on all 3,200 records from the Orange workflow is kept as a second check (Table~\ref{tab:results}). Preprocessing is fitted inside each training fold to prevent leakage. The baseline classifier is run through the same folds. The reference targets are random chance of $1/6 = 16.7\%$ and the majority-class rate of $579/3200 = 18.1\%$.
+
+\begin{table}[htbp]
+\caption{Data split used for training, tuning, and testing}
+\begin{center}
+\footnotesize
+\begin{tabular}{lccc}
+\toprule
+\textbf{Set} & \textbf{Records} & \textbf{Share} & \textbf{Use} \\
+\midrule
+Training & 2,560 & 80\% & Fitting and grid search (10-fold CV) \\
+Test & 640 & 20\% & Final scoring, used once \\
+\bottomrule
+\end{tabular}
+\label{tab:split}
+\end{center}
+\end{table}
+
+\subsection{Hyperparameter Tuning}
+Baseline Random Forest settings were 200 trees and a minimum of 5 samples to split a node, matching the Orange widget. Table~\ref{tab:tuning} compares the baseline and tuned configurations. Grid search used accuracy as the score under stratified 10-fold cross-validation on the training set; RF denotes Random Forest and LR denotes Logistic Regression.
+
+\begin{table}[htbp]
+\caption{Searched parameter spaces and optimal values (Grid Search)}
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{llccc}
+\toprule
+\textbf{Model} & \textbf{Parameter} & \textbf{Search space} & \textbf{Baseline} & \textbf{Best} \\
+\midrule
+RF & n\_estimators & 100, 200, 300 & 200 & 300 \\
+RF & min\_samples\_split & 2, 5, 10 & 5 & 2 \\
+RF & max\_depth & None, 10, 20 & None & 20 \\
+LR & C & 0.01, 0.1, 1, 10, 100 & 1 & 10 \\
+\bottomrule
+\end{tabular}
+\label{tab:tuning}
+\end{center}
+\end{table}
+
+%==========================================================
+\section{Results and Error Analysis}\label{sec:results}
+\subsection{Evaluation Metrics and Model Comparison}
+Table~\ref{tab:test} reports the performance of all models on the unseen 20\% test set.
+
+\begin{table}[htbp]
+\caption{Hold-out (20\% test set) results, baseline and tuned models}
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lcccccc}
+\toprule
+\textbf{Model} & \textbf{Acc.} & \textbf{Prec.} & \textbf{Rec.} & \textbf{F1} & \textbf{AUC} & \textbf{MCC} \\
+\midrule
+RF (base) & 0.163 & 0.160 & 0.163 & 0.159 & 0.510 & $-$0.007 \\
+RF (tuned) & 0.166 & 0.164 & 0.166 & 0.164 & 0.502 & $-$0.003 \\
+LR (default) & 0.150 & 0.147 & 0.150 & 0.148 & 0.496 & $-$0.021 \\
+LR (tuned) & 0.150 & 0.147 & 0.150 & 0.148 & 0.496 & $-$0.021 \\
+Majority & 0.181 & 0.033 & 0.181 & 0.056 & 0.500 & 0.000 \\
+\bottomrule
+\end{tabular}
+\label{tab:test}
+\end{center}
+\end{table}
+
+On the test set, the tuned Random Forest was the best of the four trained models at 16.6\% accuracy, but no model beat the majority-class rate of 18.1\%. Grid search chose 300 trees, a minimum of 2 samples to split, and a maximum depth of 20 for Random Forest, and $C = 10$ for Logistic Regression, yet tuning changed accuracy by less than one point (Random Forest 16.3\% to 16.6\%, Logistic Regression unchanged at 15.0\%).
+
+Table~\ref{tab:results} summarizes the cross-validated results on all 3,200 records. The Random Forest correctly classified 540 of 3,200 transactions (16.9\%), which is below the 18.1\% majority-class baseline and only 0.2 points above chance. Its weighted AUC of 0.501 is equivalent to random ranking. With ``October'' as the target class, AUC is 0.507, F1 is 0.152, precision is 0.161, and recall is 0.144.
+
+\begin{table}[htbp]
+\caption{Cross-validated results (10-fold, stratified)}
+\begin{center}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Model} & \textbf{CA} & \textbf{AUC} \\
+\midrule
+Random Forest & 0.169 & 0.501 \\
+Logistic Regression & 0.155 & 0.493 \\
+Majority-class baseline & 0.181 & -- \\
+Random chance (1/6) & 0.167 & 0.500 \\
+\bottomrule
+\end{tabular}
+\label{tab:results}
+\end{center}
+\end{table}
+
+\subsection{Error Analysis}
+Fig.~\ref{fig:cm} shows the pooled cross-validated confusion matrix and Table~\ref{tab:perclass} lists per-class recall. Predictions are spread almost evenly across all months with no strong diagonal. The model predicts ``November'' most often (796 of 3,200 predictions, 24.9\%) and ``January'' second (641), regardless of the actual month. Per-class recall ranges only from 11.5\% (December) to 22.1\% (November). Even the largest cell in each row is mostly in the November or January column, which suggests the forest is leaning on class frequencies rather than a learnable signal. The errors come from overlapping feature distributions: no feature separates the months, so the model has no basis for telling the classes apart.
+
+\begin{figure*}[!t]
+\centering
+\safeimg{0.85\textwidth}{fig_confusion_1.png}
+\caption{Cross-validated confusion matrix for Random Forest, with actual harvest month on the vertical axis and predicted month on the horizontal axis. The left panel shows counts and the right panel shows the proportion of each actual class. Predictions are spread across all months with no strong diagonal, and the November and January columns collect the most predictions.}
+\label{fig:cm}
+\end{figure*}
+
+\begin{table}[htbp]
+\caption{Per-class recall of Random Forest (10-fold CV)}
+\begin{center}
+\footnotesize
+\begin{tabular}{lcc}
+\toprule
+\textbf{Harvest month} & \textbf{Recall} & \textbf{Predicted count} \\
+\midrule
+October & 0.144 & 473 \\
+November & 0.221 & 796 \\
+December & 0.115 & 356 \\
+January & 0.199 & 641 \\
+February & 0.144 & 414 \\
+March & 0.179 & 520 \\
+\bottomrule
+\end{tabular}
+\label{tab:perclass}
+\end{center}
+\end{table}
+
+%==========================================================
+\section{Deployment and Maintenance Plan}\label{sec:deploy}
+\subsection{Deployment Architecture (Stage 9)}
+Because the results do not beat the baseline, we do \textbf{not} recommend deploying the model. The trained pipeline was saved (\verb|MAC_ube_RF.joblib|) only for reproducibility. If a retrained model later beats the baseline in cross-validation and passes a permutation test ($p<0.05$) on newly collected data, it would be served as a batch inference job run before each planting season. The input would be a CSV of planned transactions with the 14 feature columns, and the output would be a predicted harvest month with class probabilities. Latency is not a concern because predictions are needed per season, not in real time.
+
+\subsection{Monitoring, Data Drift, and Retraining (Stage 10)}
+\begin{itemize}
+    \item \textbf{Performance monitoring:} accuracy, weighted F1, and MCC compared monthly against recorded harvests and against the majority-class baseline.
+    \item \textbf{Data and concept drift detection:} Population Stability Index or the Kolmogorov--Smirnov test on numeric inputs, and a chi-square test on categorical inputs, compared against the training distribution; a shift in the relationship between inputs and harvest month is flagged when monitored accuracy drops.
+    \item \textbf{Retraining pipeline:} retrain at least once per year on the latest verified harvest records, or earlier when accuracy falls below the baseline; a new model replaces the old one only if it passes the same cross-validation and permutation-test checks.
+\end{itemize}
+
+%==========================================================
+\section{Discussion}\label{sec:disc}
+\subsection{Extension Component Results}
+The extension component is a permutation test and an overfitting check. The labels were shuffled \permN{} times and the same stratified 10-fold cross-validation was repeated each time. The real cross-validated accuracy was \permAccRF{} for Random Forest (mean of shuffled runs \permMeanRF{}, $p = \permPRF{}$) and \permAccLR{} for Logistic Regression (mean of shuffled runs \permMeanLR{}, $p = \permPLR{}$). With \permN{} shuffles the smallest possible $p$-value is $1/(\permN{}+1)$, which is fine enough to show that neither result is significant at $\alpha = 0.05$. The permutation test shows neither model differs from chance. In addition, when the final model is fitted on all 3,200 records and scored on the same records, accuracy is 100\%, against 16.9\% under cross-validation. This shows that the forest memorized the training rows; the 100\% figure is optimistic by construction and must not be reported as model performance. The extension therefore added value by showing that the apparent fit was noise, not signal.
+
+\subsection{Study Limitations}
+Three observations support the conclusion that the dataset carries little harvest-month information: feature ranking finds no significant association, two different model families perform at chance, and the 100\% training accuracy against 16.9\% cross-validated accuracy is the signature of fitting noise. A likely reason is that the variables are recorded per transaction rather than per growing season: \verb|Avg_Monthly_Rainfall_mm| is not tied to the month in which the crop was actually harvested, and the planting date is replaced by days since planting. The dataset may also be synthetic or randomly assigned, which would explain uniform class counts and no relationships. Other limitations are the use of one dataset, one region-year structure, and no external weather source.
+
+\subsection{Ethical Considerations and Bias}
+\begin{itemize}
+    \item \textbf{Misleading decisions:} acting on a model that performs at chance could cause exporters to mis-schedule procurement and shipping, so the model must not be used for planning.
+    \item \textbf{Regional and producer bias:} records are unevenly tied to seven regions and verification frameworks, so smallholder farmers or less documented regions may be underrepresented.
+    \item \textbf{Data provenance and privacy:} the Kaggle dataset has an unverified origin and may be synthetic; if real transactions are used later, farmer and buyer identities must be anonymized and consent obtained.
+    \item \textbf{Fairness of impact:} predictions could favor large exporters with better data, disadvantaging small farmers in pricing and contract negotiations.
+    \item \textbf{Transparent reporting:} negative results are reported in full, with the baseline and permutation test, to avoid overstating model performance.
+\end{itemize}
+
+%==========================================================
+\section{Conclusion}\label{sec:concl}
+This study addressed the problem of predicting the Philippine ube harvest month from agronomic, climatic, and export records. A standard machine learning pipeline of cleaning, feature ranking, preprocessing, Logistic Regression and Random Forest training, tuning, and evaluation was executed. Random Forest and Logistic Regression both scored at or below the majority-class baseline (16.9\% and 15.5\% against 18.1\%), with AUC near 0.5; on the 20\% hold-out set the best model, tuned Random Forest, reached 16.6\% against the 18.1\% majority rate; and permutation tests confirmed that neither differed from chance. The recorded variables therefore do not carry enough information for harvest season prediction, and no model is recommended for deployment.
+
+\subsection{Recommendations for Future Work}
+\begin{itemize}
+    \item Collect planting dates, monthly regional weather, and verified harvest records at the growing-season level.
+    \item Add external weather and typhoon data and a larger, more diverse dataset covering more regions and years.
+    \item Repeat this evaluation with the baseline and permutation test, and try other model families only after a learnable signal is confirmed.
+    \item Build an automated pipeline for retraining and drift monitoring if the model later qualifies for deployment.
+\end{itemize}
+
+%==========================================================
+% Numbered in order of first citation in the text.
+\begin{thebibliography}{00}
+\bibitem{sharma} P. Sharma, P. Dadheech, N. Aneja, and S. Aneja, ``Predicting agriculture yields based on machine learning using regression and deep learning,'' \textit{IEEE Access}, vol. 11, pp. 111255--111264, 2023.
+\bibitem{rale} N. Rale, R. Solanki, D. Bein, J. Andro-Vasko, and W. Bein, ``Prediction of crop cultivation,'' in \textit{Proc. IEEE 9th Annu. Comput. Commun. Workshop Conf. (CCWC)}, 2019, pp. 227--232, doi: 10.1109/CCWC.2019.8666445.
+\bibitem{badshah} A. Badshah, B. Y. Alkazemi, F. Din, K. Z. Zamli, and M. Haris, ``Crop classification and yield prediction using robust machine learning models for agricultural sustainability,'' \textit{IEEE Access}, vol. 12, pp. 162799--162813, 2024, doi: 10.1109/ACCESS.2024.3486653.
+\bibitem{hydro} M. Madiajagan, N. R. Atyam, R. L. Moharana, V. Gopal, S. Prabhukumar, and B. Singh, ``A harvesting identification for smart hydroponics agricultural system design using agro machine learning model,'' in \textit{Proc. Int. Conf. Res. Methodologies Knowl. Manage., Artif. Intell. Telecommun. Eng. (RMKMATE)}, Chennai, India, Nov. 2023, pp. 1--6, doi: 10.1109/RMKMATE59243.2023.10369986.
+\bibitem{ieee5} L. R. Pelima, Y. Sukmana, and Y. Rosmansyah, ``Predicting university student graduation using academic performance and machine learning: A systematic literature review,'' \textit{IEEE Access}, vol. 12, pp. 23451--23465, 2024, doi: 10.1109/ACCESS.2024.3361479.
+\bibitem{kaggle} sibylchan, ``Purple Yam Harvest and Export,'' Kaggle. [Online]. Available: https://www.kaggle.com/datasets/sibylchan/purple-yam-harvest-and-export. Accessed: Nov. 30, 2026.
+\bibitem{breiman} L. Breiman, ``Random forests,'' \textit{Mach. Learn.}, vol. 45, no. 1, pp. 5--32, 2001.
+\end{thebibliography}
+
+\end{document}
